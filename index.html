@@ -2643,14 +2643,26 @@ function walkStep(){
   if(W.tx!==null){ const dx=W.tx-W.x, dz=W.tz-W.z, d=Math.hypot(dx,dz); if(d<4) W.tx=null; else { const st=Math.min(d,260*dt); W.x+=dx/d*st; W.z+=dz/d*st; } }
   camera.position.set(W.x,165,W.z); camera.rotation.set(W.pitch,W.yaw,0,'YXZ');
 }
-(function loop(){ if(walking) walkStep(); else controls.update(); renderer.render(scene,camera); placeLabels(); requestAnimationFrame(loop); })();
+const OK={}; const OKMAP={w:'f',arrowup:'f',s:'b',arrowdown:'b',a:'l',arrowleft:'l',d:'r',arrowright:'r',q:'ql',e:'qr'}; let okLast=performance.now();
+function okActive(){ return !walking && !planOn && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''); }
+addEventListener('keydown',e=>{ if(!okActive()||e.ctrlKey||e.metaKey||e.altKey) return; const k=OKMAP[e.key.toLowerCase()]; if(!k) return; OK[k]=true; OK.fast=e.shiftKey; e.preventDefault(); });
+addEventListener('keyup',e=>{ const k=OKMAP[(e.key||'').toLowerCase()]; if(k) OK[k]=false; OK.fast=e.shiftKey; });
+addEventListener('blur',()=>{ for(const k in OK) OK[k]=false; });
+function orbitKeys(){ const now=performance.now(), dt=Math.min(0.05,(now-okLast)/1000); okLast=now; if(!okActive()) return;
+  const f=(OK.f?1:0)-(OK.b?1:0), r=(OK.r?1:0)-(OK.l?1:0), q=(OK.qr?1:0)-(OK.ql?1:0); if(!f&&!r&&!q) return;
+  const dist=camera.position.distanceTo(controls.target); const sp=Math.max(150,dist*0.6)*(OK.fast?2.5:1)*dt;
+  const fw=new THREE.Vector3(); camera.getWorldDirection(fw); fw.y=0; if(fw.lengthSq()<0.01){ fw.set(0,1,0).applyQuaternion(camera.quaternion); fw.y=0; } fw.normalize();
+  const rt=new THREE.Vector3(-fw.z,0,fw.x); const mv=fw.multiplyScalar(f*sp).add(rt.multiplyScalar(r*sp));
+  camera.position.add(mv); controls.target.add(mv);
+  if(q&&!topView){ const off=camera.position.clone().sub(controls.target); off.applyAxisAngle(new THREE.Vector3(0,1,0),-q*1.4*dt); camera.position.copy(controls.target).add(off); } }
+(function loop(){ if(walking) walkStep(); else { orbitKeys(); controls.update(); } renderer.render(scene,camera); placeLabels(); requestAnimationFrame(loop); })();
 function enterWalk(){
   if(editing) toggleEdit(); if(showElec) show3DElec(false); if(showDims) $('bdim').click();
   walking=true; W.prevLow=lowWalls; lowWalls=false; $('swLow').checked=false; controls.enabled=false;
   const t=controls.target, r=roomAt(t.x,t.z)||S.rooms[0]; W.x=(r[1]+r[3])/2; W.z=(r[2]+r[4])/2+ (r[4]-r[2])*0.3; W.yaw=0; W.pitch=-0.08; W.tx=null; W.last=performance.now();
   camera.fov=70; camera.near=5; renderer.toneMappingExposure=0.6; buildArch(); buildElec(); applyOffset(); $('walkpad').hidden=false; selBox.visible=false; $('info').hidden=true;
   press($('bwalk'),true); press($('b3d'),false); press($('btop'),false);
-  hint('Húzd az ujjad a körülnézéshez · koppints a padlóra, és odasétálsz');
+  hint(matchMedia('(pointer:fine)').matches?'W A S D: séta · Q / E vagy egér húzás: körülnézés · kattints a padlóra, és odasétálsz':'Húzd az ujjad a körülnézéshez · koppints a padlóra, és odasétálsz');
 }
 function exitWalk(){ if(!walking) return; walking=false; lowWalls=W.prevLow; $('swLow').checked=lowWalls; controls.enabled=true; camera.fov=42; camera.near=10; camera.rotation.set(0,0,0); renderer.toneMappingExposure=0.82;
   buildArch(); buildElec(); $('walkpad').hidden=true; press($('bwalk'),false); applyOffset(); }
@@ -2683,7 +2695,7 @@ function openSheet(id){ if(id!=='catalog') swapMode=false; sheets.forEach(s=>{ $
 $('blayers').onclick=()=>{ renderGlobal(); openSheet('layers'); }; $('layClose').onclick=()=>openSheet(null); $('catClose').onclick=()=>openSheet(null);
 $('eaddb').onclick=()=>{ swapMode=false; openSheet('catalog'); };
 let hintT; function hint(txt){ const h=$('hint'); h.textContent=txt; h.classList.remove('off'); clearTimeout(hintT); hintT=setTimeout(()=>h.classList.add('off'),5000); }
-hint($('hint').textContent);
+hint($('hint').textContent+(matchMedia('(pointer:fine)').matches?' · W A S D / nyilak: mozgás · Q / E: forgatás · Shift: gyorsabb':''));
 function toggleEdit(){
   editing=!editing; press($('bedit'),editing); $('edit').hidden=!editing; openSheet(null); updUR(); if(!editing) $('nudge').hidden=true;
   selK=null; selI=-1; if(editing){ renderPanel(); hint(topView?'Húzd a bútort a helyére':'3D-ben is húzhatod a bútorokat · üres helyen forgatás'); }
